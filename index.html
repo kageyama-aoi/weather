@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="朝の天気">
+<meta name="theme-color" content="#0f172a">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>今日の天気</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --sub:#94a3b8; --accent:#38bdf8; --warn:#fbbf24; --ok:#4ade80; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; font-family:"Segoe UI","Hiragino Sans","Meiryo",sans-serif; background:var(--bg); color:var(--text); overflow-x:clip; }
+  .wrap { max-width:960px; margin:0 auto; padding:max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  header { display:flex; justify-content:space-between; align-items:baseline; color:var(--sub); font-size:18px; gap:12px; }
+  #clock { font-size:32px; color:var(--text); font-weight:600; }
+  svg.wx { display:block; width:100%; height:100%; overflow:visible; }
+  .ico { display:inline-block; width:1.2em; height:1.2em; vertical-align:-0.25em; }
+  .tabs { display:flex; gap:8px; margin-top:16px; }
+  .tab { background:var(--card); color:var(--sub); border:none; border-radius:999px; padding:10px 24px; min-height:44px; font-size:17px; cursor:pointer; font-family:inherit; }
+  .tab.active { background:var(--accent); color:#0f172a; font-weight:700; }
+  .hero { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:16px; margin-top:16px; }
+  .card { background:var(--card); border-radius:20px; padding:24px; }
+  .now { display:flex; align-items:center; gap:20px; }
+  .big { width:140px; height:140px; flex:none; }
+  .cond { font-size:30px; font-weight:700; }
+  .temp { font-size:clamp(52px, 12vw, 72px); font-weight:700; line-height:1.1; }
+  .temp small { font-size:20px; color:var(--sub); font-weight:400; }
+  .hilo { font-size:20px; margin-top:4px; }
+  .hi { color:#f87171; } .lo { color:var(--accent); }
+  .verdicts { display:flex; flex-direction:column; gap:12px; }
+  .verdict { border-radius:16px; padding:14px 18px; font-size:22px; font-weight:700; display:flex; align-items:center; gap:14px; }
+  .verdict .vi { width:44px; height:44px; flex:none; }
+  .v-label { font-size:14px; color:var(--sub); font-weight:400; display:block; }
+  .v-umbrella-yes { background:#422006; color:var(--warn); }
+  .v-umbrella-no { background:#052e16; color:var(--ok); }
+  .v-cloth { background:#172554; color:#bfdbfe; }
+  h2 { font-size:17px; color:var(--sub); font-weight:400; margin:24px 0 8px; }
+  .hours { display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; scroll-snap-type:x proximity; }
+  .hour { min-width:76px; background:var(--card); border-radius:14px; padding:12px 6px; text-align:center; scroll-snap-align:start; }
+  .hour.now-h { outline:2px solid var(--accent); }
+  .hour .h { color:var(--sub); font-size:14px; }
+  .hour .i { width:44px; height:44px; margin:6px auto; }
+  .hour .t { font-size:20px; font-weight:600; }
+  .p { font-size:13px; color:var(--accent); margin-top:2px; white-space:nowrap; }
+  .tomorrow { display:flex; align-items:center; gap:16px; font-size:20px; flex-wrap:wrap; }
+  .tomorrow .i { width:64px; height:64px; }
+  .alert { margin-top:16px; padding:14px 20px; border-radius:16px; font-size:19px; font-weight:700; }
+  .alert.bad { background:#422006; color:var(--warn); }
+  .alert.good { background:#052e16; color:var(--ok); }
+  .week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin-top:16px; }
+  .day { background:var(--card); border-radius:16px; padding:14px 6px; text-align:center; border:2px solid transparent; }
+  .day.bad { border-color:var(--warn); background:#2a1f0a; }
+  .day .d { font-size:15px; color:var(--sub); }
+  .d.sat { color:#60a5fa !important; } .d.sun { color:#f87171 !important; }
+  .day .i { width:56px; height:56px; margin:6px auto; }
+  .day .c { font-size:13px; min-height:2.6em; }
+  .day .hl { font-size:17px; margin-top:4px; white-space:nowrap; }
+  .badge { display:inline-block; margin-top:6px; font-size:12px; background:var(--warn); color:#0f172a; border-radius:999px; padding:2px 8px; font-weight:700; white-space:nowrap; }
+  footer { color:var(--sub); font-size:12px; margin-top:24px; text-align:right; }
+  #error { display:none; background:#450a0a; color:#fecaca; padding:16px; border-radius:12px; margin-top:16px; }
+
+  /* アニメーション（大きいアイコンだけ動く） */
+  .anim .spin { transform-box:view-box; transform-origin:32px 32px; animation:spin 24s linear infinite; }
+  .anim .bob  { animation:bob 4s ease-in-out infinite; }
+  .anim .drop { animation:fall 1.1s linear infinite; }
+  .anim .flake{ animation:flake 2.4s linear infinite; }
+  .anim .bolt { animation:flash 3s steps(1) infinite; }
+  .anim .mist { animation:drift 5s ease-in-out infinite; }
+  .anim .twinkle { animation:tw 2.5s ease-in-out infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes bob { 50% { transform:translateY(-1.5px); } }
+  @keyframes fall { 0% { transform:translateY(-4px); opacity:0; } 25% { opacity:1; } 100% { transform:translateY(9px); opacity:0; } }
+  @keyframes flake { 0% { transform:translate(0,-3px); opacity:0; } 30% { opacity:1; } 100% { transform:translate(2px,9px); opacity:0; } }
+  @keyframes flash { 0%,100% { opacity:1; } 8% { opacity:.2; } 12% { opacity:1; } 16% { opacity:.3; } }
+  @keyframes drift { 50% { transform:translateX(3px); } }
+  @keyframes tw { 50% { opacity:.3; } }
+  @media (prefers-reduced-motion: reduce) { .anim * { animation:none !important; } }
+
+  /* スマホ */
+  @media (max-width:600px) {
+    header { font-size:15px; } #clock { font-size:26px; }
+    .hero { grid-template-columns:minmax(0,1fr); }
+    .card { padding:18px; }
+    .big { width:104px; height:104px; }
+    .cond { font-size:24px; }
+    .week { grid-template-columns:minmax(0,1fr); gap:6px; }
+    .day { display:grid; grid-template-columns:5.2em 44px minmax(0,1fr) auto; align-items:center; gap:10px; text-align:left; padding:8px 12px; }
+    .day .i { width:44px; height:44px; margin:0; }
+    .day .c { min-height:0; font-size:14px; }
+    .day .c .badge { margin:0 0 0 6px; }
+    .day .right { text-align:right; }
+    .day .hl, .day .p { margin:0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div id="place-date">読み込み中…</div>
+    <div id="clock">--:--</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-view="today">今日</button>
+    <button class="tab" data-view="week">1週間</button>
+  </div>
+
+  <div id="view-week" style="display:none">
+    <div class="alert" id="week-alert">--</div>
+    <div class="week" id="week"></div>
+  </div>
+
+  <div id="view-today">
+    <div class="hero">
+      <div class="card now">
+        <div class="big anim" id="now-icon"></div>
+        <div>
+          <div class="cond" id="now-cond">--</div>
+          <div class="temp"><span id="now-temp">--</span>°<small> 体感 <span id="now-feel">--</span>°</small></div>
+          <div class="hilo"><span class="hi">最高 <span id="max">--</span>°</span>　<span class="lo">最低 <span id="min">--</span>°</span></div>
+        </div>
+      </div>
+      <div class="verdicts">
+        <div class="verdict" id="umbrella"><span class="vi" id="umbrella-icon"></span><span><span class="v-label">傘</span><span id="umbrella-text">--</span></span></div>
+        <div class="verdict v-cloth"><span class="vi" id="cloth-icon"></span><span><span class="v-label">服装の目安</span><span id="cloth-text">--</span></span></div>
+      </div>
+    </div>
+
+    <h2>今日これから（1時間ごと）</h2>
+    <div class="hours" id="hours"></div>
+
+    <h2>明日</h2>
+    <div class="card tomorrow" id="tomorrow">--</div>
+  </div>
+
+  <div id="error"></div>
+  <footer>データ：Open-Meteo（気象庁モデル含む）／<span id="updated">--</span> 更新・30分ごとに自動更新</footer>
+</div>
+
+<script>
+{
+// ===== CONFIG（ここだけ変えればOK） =====
+const CONFIG = {
+  placeName: "東京",          // 画面に出す地名
+  latitude: 35.6895,          // 緯度（公開ページなので区・市の中心くらいの精度で）
+  longitude: 139.6917,        // 経度
+  umbrellaThreshold: 40,      // 降水確率が何%以上で「傘いる」にするか
+  badDayRain: 50,             // 1週間表示：降水確率が何%以上で「天気わるい日」にするか
+  defaultView: "today",       // 開いたときのタブ（"today" か "week"）
+  hoursToShow: 18,            // 1時間ごと表示の件数
+  refreshMinutes: 30,         // 自動更新の間隔（分）
+};
+// =======================================
+
+// ---------- オリジナル天気アイコン（切り絵風：本体＋影＋ハイライト） ----------
+const C = { sun:"#FFB627", sunHi:"#FFE08A", ray:"#FF8F3D", moon:"#FDE68A", moonSh:"#E9C46A",
+  cloud:"#EEF3F9", cloudSh:"#AEBCCC", dark:"#8D9BB0", darkSh:"#5B687C", drop:"#4FB3FF", snow:"#FFFFFF", bolt:"#FFD23F" };
+
+const cloudShape = (dx, dy, s, body, shadow) => {
+  const part = (fill, oy) => `<g fill="${fill}" transform="translate(${dx},${dy + oy}) scale(${s})">
+    <rect x="6" y="26" width="46" height="18" rx="9"/><circle cx="20" cy="27" r="11"/>
+    <circle cx="35" cy="22" r="14"/><circle cx="47" cy="31" r="9"/></g>`;
+  return `<g class="bob">${part(shadow, 3)}${part(body, 0)}
+    <path d="M${dx + 24*s} ${dy + 14*s} q ${6*s} ${-4*s} ${12*s} 0" stroke="#fff" stroke-width="${2.5*s}" fill="none" stroke-linecap="round" opacity=".9"/></g>`;
+};
+const sunShape = (cx, cy, r) => {
+  let rays = "";
+  for (let i = 0; i < 8; i++) {
+    const a = i * 45;
+    rays += `<rect x="${cx - r*0.13}" y="${cy - r*1.75}" width="${r*0.26}" height="${r*0.5}" rx="${r*0.13}" fill="${C.ray}" transform="rotate(${a} ${cx} ${cy})"/>`;
+  }
+  return `<g class="spin">${rays}</g>
+    <circle cx="${cx}" cy="${cy + r*0.12}" r="${r}" fill="${C.ray}"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.sun}"/>
+    <circle cx="${cx - r*0.35}" cy="${cy - r*0.35}" r="${r*0.32}" fill="${C.sunHi}"/>`;
+};
+const moonShape = (cx, cy, r) => `
+  <path d="M${cx + r*0.3} ${cy - r} A ${r} ${r} 0 1 0 ${cx + r} ${cy + r*0.55} A ${r*0.78} ${r*0.78} 0 0 1 ${cx + r*0.3} ${cy - r} Z" fill="${C.moonSh}" transform="translate(0 2)"/>
+  <path d="M${cx + r*0.3} ${cy - r} A ${r} ${r} 0 1 0 ${cx + r} ${cy + r*0.55} A ${r*0.78} ${r*0.78} 0 0 1 ${cx + r*0.3} ${cy - r} Z" fill="${C.moon}"/>
+  <circle class="twinkle" cx="${cx + r*1.1}" cy="${cy - r*0.9}" r="1.6" fill="#fff"/>
+  <circle class="twinkle" cx="${cx + r*1.5}" cy="${cy - r*0.2}" r="1.1" fill="#fff" style="animation-delay:.8s"/>`;
+const drops = (n, heavy) => Array.from({length:n}, (_, i) => {
+  const x = 18 + i * (28 / (n - 1 || 1)), y = 48 + (i % 2) * 3;
+  return `<line class="drop" x1="${x}" y1="${y}" x2="${x - 2}" y2="${y + (heavy ? 7 : 5)}" stroke="${C.drop}" stroke-width="${heavy ? 3.2 : 2.6}" stroke-linecap="round" style="animation-delay:${i * 0.27}s"/>`;
+}).join("");
+const flakes = n => Array.from({length:n}, (_, i) => {
+  const x = 18 + i * (28 / (n - 1 || 1)), y = 49 + (i % 2) * 4;
+  return `<circle class="flake" cx="${x}" cy="${y}" r="2.6" fill="${C.snow}" stroke="#cfe3f5" stroke-width="1" style="animation-delay:${i * 0.5}s"/>`;
+}).join("");
+
+function svgIcon(kind, day = true){
+  const sky = day ? sunShape(22, 20, 10) : moonShape(20, 20, 11);
+  let g = "";
+  switch (kind) {
+    case "clear":  g = day ? sunShape(32, 32, 15) : moonShape(30, 32, 17); break;
+    case "partly": g = sky + cloudShape(14, 14, 0.82, C.cloud, C.cloudSh); break;
+    case "cloudy": g = cloudShape(2, 4, 1, C.cloud, C.cloudSh); break;
+    case "fog":    g = cloudShape(6, 0, 0.85, C.cloud, C.cloudSh) +
+      [44, 51, 58].map((y, i) => `<line class="mist" x1="${12 + i*4}" y1="${y}" x2="${50 - i*2}" y2="${y}" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round" style="animation-delay:${i*.6}s"/>`).join(""); break;
+    case "drizzle":g = cloudShape(2, 0, 0.95, C.cloud, C.cloudSh) + drops(3, false); break;
+    case "rain":   g = cloudShape(2, 0, 0.95, C.dark, C.darkSh) + drops(4, false); break;
+    case "heavy":  g = cloudShape(2, 0, 0.95, C.dark, C.darkSh) + drops(5, true); break;
+    case "snow":   g = cloudShape(2, 0, 0.95, C.cloud, C.cloudSh) + flakes(4); break;
+    case "sleet":  g = cloudShape(2, 0, 0.95, C.dark, C.darkSh) + drops(2, false) + flakes(2); break;
+    case "thunder":g = cloudShape(2, 0, 0.95, C.dark, C.darkSh) +
+      `<path class="bolt" d="M34 38 L25 52 H32 L28 62 L41 46 H34 L38 38 Z" fill="${C.bolt}" stroke="#E0A800" stroke-width="1.2" stroke-linejoin="round"/>` + drops(2, false); break;
+    default:       g = cloudShape(2, 4, 1, C.cloud, C.cloudSh);
+  }
+  return `<svg class="wx" viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
+const umbrellaSvg = open => `<svg class="wx" viewBox="0 0 48 48">
+  ${open ? `<path d="M6 24 A18 18 0 0 1 42 24 Q36 20 30 24 Q24 20 18 24 Q12 20 6 24Z" fill="#FBBF24"/>
+  <path d="M24 6 A18 18 0 0 1 42 24 Q36 20 30 24 Q27 18 24 6Z" fill="#F59E0B"/>
+  <path d="M24 24 V38 a4 4 0 0 1 -8 0" stroke="#e2e8f0" stroke-width="3" fill="none" stroke-linecap="round"/>`
+  : `<path d="M24 6 L29 30 H19 Z" fill="#4ADE80"/><path d="M24 30 V38 a4 4 0 0 1 -8 0" stroke="#e2e8f0" stroke-width="3" fill="none" stroke-linecap="round"/>`}</svg>`;
+const shirtSvg = `<svg class="wx" viewBox="0 0 48 48"><path d="M16 8 L8 14 L11 22 L15 20 V40 H33 V20 L37 22 L40 14 L32 8 Q24 14 16 8Z" fill="#93C5FD" stroke="#BFDBFE" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const dropSvg = `<svg class="ico" viewBox="0 0 16 16"><path d="M8 2 C8 2 3 8 3 10.5 A5 5 0 0 0 13 10.5 C13 8 8 2 8 2Z" fill="#38bdf8"/></svg>`;
+
+const WMO = {
+  0:["clear","快晴"],1:["clear","晴れ"],2:["partly","晴れ時々くもり"],3:["cloudy","くもり"],
+  45:["fog","霧"],48:["fog","霧"],
+  51:["drizzle","弱い霧雨"],53:["drizzle","霧雨"],55:["rain","強い霧雨"],56:["sleet","着氷性の霧雨"],57:["sleet","着氷性の霧雨"],
+  61:["drizzle","小雨"],63:["rain","雨"],65:["heavy","大雨"],66:["sleet","着氷性の雨"],67:["sleet","着氷性の雨"],
+  71:["snow","小雪"],73:["snow","雪"],75:["snow","大雪"],77:["snow","霧雪"],
+  80:["drizzle","にわか雨"],81:["rain","にわか雨"],82:["heavy","激しいにわか雨"],
+  85:["snow","にわか雪"],86:["snow","激しいにわか雪"],
+  95:["thunder","雷雨"],96:["thunder","雷雨（ひょう）"],99:["thunder","激しい雷雨（ひょう）"],
+};
+const wmo = c => WMO[c] || ["cloudy","不明"];
+const $ = id => document.getElementById(id);
+const r = n => Math.round(n);
+const wd = ["日","月","火","水","木","金","土"];
+
+function clothing(max){
+  if (max >= 28) return "半袖で十分（暑い）";
+  if (max >= 23) return "半袖・薄手の長袖";
+  if (max >= 18) return "長袖シャツ・薄手の羽織り";
+  if (max >= 13) return "セーター・軽めの上着";
+  if (max >= 8)  return "コート推奨";
+  return "厚手のコート・マフラー";
+}
+const isBad = (code, prob) => code >= 51 || (prob ?? 0) >= CONFIG.badDayRain;
+
+function tick(){
+  $("clock").textContent = new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+}
+
+async function load(){
+  const url = "https://api.open-meteo.com/v1/forecast"
+    + `?latitude=${CONFIG.latitude}&longitude=${CONFIG.longitude}`
+    + "&current=temperature_2m,apparent_temperature,weather_code,is_day"
+    + "&hourly=temperature_2m,precipitation_probability,weather_code,is_day"
+    + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+    + "&timezone=Asia%2FTokyo&forecast_days=7";
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    render(await res.json());
+    $("error").style.display = "none";
+  } catch (e) {
+    $("error").style.display = "block";
+    $("error").textContent = "天気を取得できませんでした（" + e.message + "）。ネット接続を確認して再読み込みしてください。";
+  }
+}
+
+function render(w){
+  const now = new Date();
+  $("place-date").textContent = CONFIG.placeName + "　" +
+    now.toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short"});
+
+  const [k, cond] = wmo(w.current.weather_code);
+  $("now-icon").innerHTML = svgIcon(k, w.current.is_day === 1);
+  $("now-cond").textContent = cond;
+  $("now-temp").textContent = r(w.current.temperature_2m);
+  $("now-feel").textContent = r(w.current.apparent_temperature);
+  const max = w.daily.temperature_2m_max[0];
+  $("max").textContent = r(max);
+  $("min").textContent = r(w.daily.temperature_2m_min[0]);
+
+  const nowHour = w.current.time.slice(0, 13);
+  let start = w.hourly.time.findIndex(t => t.slice(0, 13) === nowHour);
+  if (start < 0) start = 0;
+  const end = Math.min(start + CONFIG.hoursToShow, w.hourly.time.length);
+
+  const today = w.daily.time[0];
+  let rainMax = 0;
+  for (let i = start; i < w.hourly.time.length && w.hourly.time[i].startsWith(today); i++)
+    rainMax = Math.max(rainMax, w.hourly.precipitation_probability[i] ?? 0);
+  const need = rainMax >= CONFIG.umbrellaThreshold;
+  $("umbrella").className = "verdict " + (need ? "v-umbrella-yes" : "v-umbrella-no");
+  $("umbrella-icon").innerHTML = umbrellaSvg(need);
+  $("umbrella-text").textContent = (need ? "持っていく" : "いらない") + `（最大 ${rainMax}%）`;
+  $("cloth-icon").innerHTML = shirtSvg;
+  $("cloth-text").textContent = clothing(max);
+
+  let hours = "";
+  for (let i = start; i < end; i++) {
+    const t = w.hourly.time[i];
+    const [hk] = wmo(w.hourly.weather_code[i]);
+    hours += `<div class="hour${i === start ? " now-h" : ""}">
+      <div class="h">${i === start ? "今" : Number(t.slice(11, 13)) + "時"}</div>
+      <div class="i">${svgIcon(hk, w.hourly.is_day[i] === 1)}</div>
+      <div class="t">${r(w.hourly.temperature_2m[i])}°</div>
+      <div class="p">${dropSvg}${w.hourly.precipitation_probability[i] ?? "-"}%</div></div>`;
+  }
+  $("hours").innerHTML = hours;
+
+  const [tk, tc] = wmo(w.daily.weather_code[1]);
+  $("tomorrow").innerHTML = `<span class="i">${svgIcon(tk)}</span><span>${tc}</span>
+    <span class="hi">最高 ${r(w.daily.temperature_2m_max[1])}°</span>
+    <span class="lo">最低 ${r(w.daily.temperature_2m_min[1])}°</span>
+    <span class="p" style="font-size:18px">${dropSvg}${w.daily.precipitation_probability_max[1] ?? "-"}%</span>`;
+
+  renderWeek(w);
+  $("updated").textContent = now.toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+}
+
+function renderWeek(w){
+  const bads = [];
+  $("week").innerHTML = w.daily.time.map((t, i) => {
+    const d = new Date(t + "T00:00:00");
+    const code = w.daily.weather_code[i], prob = w.daily.precipitation_probability_max[i];
+    const bad = isBad(code, prob);
+    const [k, cond] = wmo(code);
+    const label = (i === 0 ? "今日" : i === 1 ? "明日" : `${d.getDate()}日`) + `（${wd[d.getDay()]}）`;
+    const cls = d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "";
+    if (bad) bads.push(label);
+    return `<div class="day${bad ? " bad" : ""}">
+      <div class="d${cls}">${label}</div>
+      <div class="i">${svgIcon(k)}</div>
+      <div class="c">${cond}${bad ? '<span class="badge">要注意</span>' : ""}</div>
+      <div class="right"><div class="hl"><span class="hi">${r(w.daily.temperature_2m_max[i])}°</span> / <span class="lo">${r(w.daily.temperature_2m_min[i])}°</span></div>
+      <div class="p">${dropSvg}${prob ?? "-"}%</div></div></div>`;
+  }).join("");
+  const a = $("week-alert");
+  a.className = "alert " + (bads.length ? "bad" : "good");
+  a.textContent = bads.length ? "天気がわるそうな日：" : "この1週間は大きな崩れなし";
+  bads.forEach((b, i) => {
+    const s = document.createElement("span");
+    s.style.whiteSpace = "nowrap";
+    s.textContent = b + (i < bads.length - 1 ? "、" : "");
+    a.appendChild(s);
+  });
+}
+
+function showView(v){
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  $("view-today").style.display = v === "today" ? "" : "none";
+  $("view-week").style.display  = v === "week"  ? "" : "none";
+  try { localStorage.setItem("wxView", v); } catch (e) {}
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
+let first = CONFIG.defaultView;
+try { first = localStorage.getItem("wxView") || first; } catch (e) {}
+showView(first);
+
+tick(); setInterval(tick, 10000);
+load(); setInterval(load, CONFIG.refreshMinutes * 60 * 1000);
+}
+</script>
+</body>
+</html>
